@@ -1,0 +1,13 @@
+{
+  "name": "shared-timer-server",
+  "version": "1.0.0",
+  "description": "Backend for Shared Timer app – deploy on Render.com free tier",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5"
+  }
+}
