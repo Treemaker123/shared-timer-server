@@ -52,7 +52,14 @@ app.post('/pair/create', (req, res) => {
         startTimestampUtc: 0,
         status: 'idle',
         lastModifiedBy: userId,
-        version: 0
+        version: 0,
+        shared: true,
+        alarmEnabled: true,
+        startCountA: 0,
+        startCountB: 0,
+        resetCountA: 0,
+        resetCountB: 0,
+        _userA: userId   // remember who is "A"
     });
     notes.set(pairId, { id: 'shared', content: '', lastModified: Date.now() });
 
@@ -71,6 +78,11 @@ app.post('/pair/join', (req, res) => {
     }
 
     pair.userB = userId;
+
+    // Mark userB in timer record too
+    const timer = timers.get(pair.pairId);
+    if (timer) timer._userB = userId;
+
     console.log(`User ${userId} joined pair ${pair.pairId}`);
     res.json({ success: true, pairId: pair.pairId, code });
 });
@@ -87,22 +99,47 @@ app.put('/timer/:pairId', (req, res) => {
     const pairId = req.params.pairId;
     const incoming = req.body;
 
-    // Use server time for startTimestamp when status transitions to running
     let existing = timers.get(pairId);
     if (!existing) {
-        existing = { id: pairId, pairId };
+        existing = { id: pairId, pairId, startCountA: 0, startCountB: 0, resetCountA: 0, resetCountB: 0 };
     }
 
-    // If client says "running" and previous was not running → stamp with server UTC
+    const userId = incoming.lastModifiedBy;
+    const isUserA = (existing._userA === userId);
+
+    // Track start/reset counts based on who triggered the action
     if (incoming.status === 'running' && existing.status !== 'running') {
+        // This is a START action
         incoming.startTimestampUtc = Date.now();
+        if (isUserA) {
+            incoming.startCountA = (existing.startCountA || 0) + 1;
+            incoming.startCountB = existing.startCountB || 0;
+        } else {
+            incoming.startCountA = existing.startCountA || 0;
+            incoming.startCountB = (existing.startCountB || 0) + 1;
+        }
+        incoming.resetCountA = existing.resetCountA || 0;
+        incoming.resetCountB = existing.resetCountB || 0;
+    } else if (incoming.status === 'idle' && existing.status !== 'idle') {
+        // This is a RESET action
+        if (isUserA) {
+            incoming.resetCountA = (existing.resetCountA || 0) + 1;
+            incoming.resetCountB = existing.resetCountB || 0;
+        } else {
+            incoming.resetCountA = existing.resetCountA || 0;
+            incoming.resetCountB = (existing.resetCountB || 0) + 1;
+        }
+        incoming.startCountA = existing.startCountA || 0;
+        incoming.startCountB = existing.startCountB || 0;
     }
 
     const merged = {
         ...existing,
         ...incoming,
         pairId,
-        version: (existing.version || 0) + 1
+        version: (existing.version || 0) + 1,
+        _userA: existing._userA,
+        _userB: existing._userB
     };
 
     timers.set(pairId, merged);
